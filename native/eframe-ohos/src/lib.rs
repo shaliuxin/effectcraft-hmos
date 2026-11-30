@@ -22,6 +22,7 @@ pub use egui_wgpu;
 pub use wgpu;
 
 use egui::{Context, RawInput, Ui};
+use raw_window_handle::{HandleError, HasWindowHandle, WindowHandle};
 use std::sync::Arc;
 
 /// Physical screen position in device pixels (mirrors `winit::dpi::PhysicalPosition<i32>`).
@@ -117,6 +118,15 @@ impl Frame {
     /// There is no OS `winit` window on OHOS, so this is always `None`.
     pub fn winit_window(&self) -> Option<&Arc<Window>> {
         self.winit_window.as_ref()
+    }
+}
+
+/// 0.26.0 craft-libs ui-shell `before_ui(ctx, &impl HasWindowHandle)` 需要 `Frame: HasWindowHandle`。
+/// OHOS 上 `before_ui` 的非 Windows 分支只做 `let _ = window;`，不会调用 `window_handle()`，
+/// 所以返回 `Err(Unsupported)` 即可——它永远不被真正读取，仅用于满足 trait bound。
+impl HasWindowHandle for Frame {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        Err(HandleError::NotSupported)
     }
 }
 

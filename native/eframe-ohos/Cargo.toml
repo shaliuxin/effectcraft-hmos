@@ -26,9 +26,18 @@ x11 = []
 
 # egui / egui-wgpu 走 storytold fork（与 effectcraft 根 [patch] 同一 rev），
 # wgpu 用 30.0.1（GL 后端由适配层在运行期经 wgpu::Backends::GL 选择，与 FilmCraft 一致）。
+#
+# ⚠ rev 必须与 native/rust [patch.crates-io] 及上游 0.26.0 workspace 的 egui fork rev 完全一致，
+# 否则本 shim 作为独立 workspace 会从 git 源独立解析到另一份 egui，
+# 导致 `Context/Ui/TextureId` 等类型出现「两份 egui」不匹配（E0053/E0308）。
+# 0.26.0 用 b977090（0.25.1 曾用 6d518fc）。升级上游时本行必须同步改。
 [dependencies]
-egui = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a", default-features = false, features = ["default_fonts"] }
-egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a", default-features = false, features = ["capture"] }
+egui = { git = "https://github.com/storytold/egui.git", rev = "b9770908e0f304896f9658d239a7b29cf8af1564", default-features = false, features = ["default_fonts"] }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "b9770908e0f304896f9658d239a7b29cf8af1564", default-features = false, features = ["capture"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "gles"] }
+# 0.26.0 的 craft-libs ui-shell `before_ui(ctx, &impl raw_window_handle::HasWindowHandle)` 要求
+# `eframe::Frame: HasWindowHandle`。OHOS 下该参数实际不被使用（非 Windows 分支 `let _ = window`），
+# 仅需让 Frame 满足 trait bound，故实现体直接返回 Err（永不被调用）。版本对齐图中 0.6.2。
+raw-window-handle = "0.6"
 
 [workspace]

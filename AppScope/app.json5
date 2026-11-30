@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "io.github.shaliuxin.effectcraft.hmos",
     "vendor": "effectcraft-hmos",
-    "versionCode": 2502,
-    "versionName": "0.25.2",
+    "versionCode": 2600,
+    "versionName": "0.26.0",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }
