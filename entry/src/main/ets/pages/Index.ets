@@ -112,6 +112,11 @@ struct Index {
   private imeAttached: boolean = false;
   private imeShown: boolean = false;
   private imeInComposition: boolean = false;
+  // 硬件键盘修饰键状态（总纲 §68）：IME 锚点/画布持焦期间 onKeyEvent 会截获
+  // 硬件事件；修饰键自身也被截获，需自行跟踪（getModifierKeyState 部分 SDK 不可用）。
+  private keyCtrl: boolean = false;
+  private keyShift: boolean = false;
+  private keyAlt: boolean = false;
   private imeBound: boolean = false;
   private imeWanted: boolean = false;
   // 引擎命令自测（诊断）：由 EntryAbility 经 want 参数 ecTest 触发，首帧后逐条 native.command()。
@@ -286,7 +291,12 @@ struct Index {
     try {
       // insertText = 已确认上屏文本；setPreviewText = 拼音组合态；finishTextPreview = 组合结束；
       // deleteLeft = 退格（组合态内由键盘自行处理）；sendFunctionKey = 回车；sendKeyboardStatus = 显隐。
-      controller.on('insertText', (text: string): void => { this.sendIme('commit', text); });
+      controller.on('insertText', (text: string): void => {
+        // 总纲 §68 模式 B：提交即复位组合态标志，否则标志卡 true、后续 deleteLeft
+        // 被永久抑制（搜索框输入后退格失效的根因之一）。
+        this.imeInComposition = false;
+        this.sendIme('commit', text);
+      });
       controller.on('setPreviewText', (text: string, _range: inputMethod.Range): void => {
         this.imeInComposition = (text.length > 0);
         this.sendIme('preedit', text);
@@ -708,6 +718,25 @@ struct Index {
           // 不设 focusOnTouch：打字期间点击画布若把焦点抢回 XComponent（非编辑代理），
           // 会断开输入法绑定导致键盘收起；触摸/指针事件不经 ArkUI 焦点，不受影响。
           .id('effectcraft-editor').focusable(true).defaultFocus(true)
+          .onKeyEvent((event: KeyEvent): boolean => {
+            // 总纲 §68 模式 A/C：本组件持焦期间硬件键事件派发到此处。只拦截
+            // Backspace(2055)/ForwardDel(2071) 并转发 native（native 已映射为
+            // egui Key::Backspace/Delete）；字符键等其余按键保持系统原路径
+            // （return false），避免双输入或改变既有行为。
+          if (!this.alive) { return false; }
+            let down: boolean = event.type === KeyType.Down;
+            if (event.keyCode === 2072 || event.keyCode === 2073) { this.keyCtrl = down; }
+            else if (event.keyCode === 2047 || event.keyCode === 2048) { this.keyShift = down; }
+            else if (event.keyCode === 2045 || event.keyCode === 2046) { this.keyAlt = down; }
+            if (event.keyCode === 2055 || event.keyCode === 2071) {
+              native.input(JSON.stringify({
+                kind: 'key', code: event.keyCode, action: down ? 0 : 1,
+                ctrl: this.keyCtrl, shift: this.keyShift, alt: this.keyAlt, text: ''
+              }));
+              return true;
+            }
+            return false;
+          })
       }
       // 隐藏的 IME 锚点：输入法框架只认「获得焦点的编辑组件」为可输入位置，
       // attach 前必须先聚焦它（官方自定义编辑框方案）。
@@ -717,7 +746,28 @@ struct Index {
         .width(1).height(1)
         .opacity(0)
         .hitTestBehavior(HitTestMode.None)
+        .onKeyEvent((event: KeyEvent): boolean => {
+          // 总纲 §68 模式 A/C：本组件持焦期间硬件键事件派发到此处。只拦截
+          // Backspace(2055)/ForwardDel(2071) 并转发 native（native 已映射为
+          // egui Key::Backspace/Delete）；字符键等其余按键保持系统原路径
+          // （return false），避免双输入或改变既有行为。
+          if (!this.alive) { return false; }
+          let down: boolean = event.type === KeyType.Down;
+          if (event.keyCode === 2072 || event.keyCode === 2073) { this.keyCtrl = down; }
+          else if (event.keyCode === 2047 || event.keyCode === 2048) { this.keyShift = down; }
+          else if (event.keyCode === 2045 || event.keyCode === 2046) { this.keyAlt = down; }
+          if (event.keyCode === 2055 || event.keyCode === 2071) {
+            native.input(JSON.stringify({
+              kind: 'key', code: event.keyCode, action: down ? 0 : 1,
+              ctrl: this.keyCtrl, shift: this.keyShift, alt: this.keyAlt, text: ''
+            }));
+            return true;
+          }
+          return false;
+        })
         .onBlur((): void => {
+          // 焦点离开锚点时复位修饰键，避免 Ctrl/Shift/Alt 状态粘住（总纲 §68）。
+          this.keyCtrl = false; this.keyShift = false; this.keyAlt = false;
           if (this.imeAttached) {
             this.imeAttached = false;
             this.imeShown = false;
