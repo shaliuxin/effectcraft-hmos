@@ -174,18 +174,48 @@ impl GpuRender {
     }
 
     pub fn egui_render_state(&self) -> egui_wgpu::RenderState {
-        // egui 0.37 的 RenderState 比 0.36 精简：只保留 7 个字段
-        // （msaa/surface_config/device_lost 在 0.37 已并入 RendererOptions 或内部处理）。
-        egui_wgpu::RenderState {
-            adapter: self.adapter.clone(),
-            #[cfg(not(target_arch = "wasm32"))]
-            available_adapters: vec![self.adapter.clone()],
-            instance: self.instance.clone(),
-            device: self.device.clone(),
-            queue: self.queue.clone(),
-            target_format: self.config.format,
-            renderer: self.renderer.clone(),
+        // egui-wgpu（fork rev dab3e05，0.27.0）给 RenderState 加了私有字段 device_lost，
+        // 结构体字面量不再可用。官方注入路径是 WgpuSetup::Existing：create 用我们已绑定的
+        // instance/adapter/device/queue 构造，随后覆盖三个 pub 字段（target_format / renderer /
+        // available_adapters）与旧字面量行为精确一致：
+        //   - target_format：对齐 surface 配置格式（get_default_config 取 formats.first()，
+        //     create 内部 preferred_framebuffer_format 可能选中另一格式，会对不上渲染 pass）；
+        //   - renderer：与 paint() 共享同一 Arc<RwLock<Renderer>>（create 内部临时 renderer
+        //     随即被丢弃，一次性构建开销）；
+        //   - available_adapters：create 会 enumerate_adapters(Backends::all())，鸿蒙上直接
+        //     给定唯一 adapter，避免上游读到空列表。
+        let config = egui_wgpu::WgpuConfiguration {
+            surface: egui_wgpu::SurfaceConfig {
+                present_mode: wgpu::PresentMode::Fifo,
+                desired_maximum_frame_latency: Some(1),
+            },
+            wgpu_setup: egui_wgpu::WgpuSetup::Existing(egui_wgpu::WgpuSetupExisting {
+                instance: self.instance.clone(),
+                adapter: self.adapter.clone(),
+                device: self.device.clone(),
+                queue: self.queue.clone(),
+            }),
+            on_surface_status: Arc::new(|_| egui_wgpu::SurfaceErrorAction::SkipFrame),
+        };
+        let options = egui_wgpu::RendererOptions {
+            msaa_samples: 1,
+            depth_stencil_format: Some(depth_format()),
+            ..Default::default()
+        };
+        let mut rs = pollster::block_on(egui_wgpu::RenderState::create(
+            &config,
+            &self.instance,
+            self.surface.as_ref(),
+            options,
+        ))
+        .expect("RenderState::create failed on bound GLES device");
+        rs.target_format = self.config.format;
+        rs.renderer = self.renderer.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            rs.available_adapters = vec![self.adapter.clone()];
         }
+        rs
     }
 
     pub fn resize(&mut self, w: u32, h: u32) -> Result<(), String> {

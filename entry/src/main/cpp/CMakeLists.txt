@@ -27,7 +27,9 @@ endif()
 if(NOT EXISTS "${RUST_LIBRARY}")
   message(FATAL_ERROR "Run scripts/build_native.sh before building HAP: ${RUST_LIBRARY}")
 endif()
-add_library(effectcraft SHARED bridge.cpp)
+# ohos_compat.cpp：补鸿蒙 libc 缺失的 GNU 扩展符号（0.27.0 起 candle-core 0.11.1 需要
+# pthread_setaffinity_np，鸿蒙 libc 两 ABI 均不导出，详见该文件头注释）。
+add_library(effectcraft SHARED bridge.cpp ohos_compat.cpp)
 # EffectCraft 依赖树带 `iana_time_zone`（经 craft-update/rustls 引入），它调用 OHOS TimeService NDK
 # API `OH_TimeService_GetTimeZone`（BasicServicesKit/time_service.h，lib `libtime_service_ndk.so`）。
 # aarch64 与 x86_64 sysroot 均已验证含该库，缺链会报 undefined symbol。

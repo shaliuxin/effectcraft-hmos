@@ -30,10 +30,10 @@ x11 = []
 # ⚠ rev 必须与 native/rust [patch.crates-io] 及上游 0.26.0 workspace 的 egui fork rev 完全一致，
 # 否则本 shim 作为独立 workspace 会从 git 源独立解析到另一份 egui，
 # 导致 `Context/Ui/TextureId` 等类型出现「两份 egui」不匹配（E0053/E0308）。
-# 0.26.0 用 b977090（0.25.1 曾用 6d518fc）。升级上游时本行必须同步改。
+# 0.27.0 用 dab3e05（0.26.0 曾用 b977090，0.25.1 曾用 6d518fc）。升级上游时本行必须同步改。
 [dependencies]
-egui = { git = "https://github.com/storytold/egui.git", rev = "b9770908e0f304896f9658d239a7b29cf8af1564", default-features = false, features = ["default_fonts"] }
-egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "b9770908e0f304896f9658d239a7b29cf8af1564", default-features = false, features = ["capture"] }
+egui = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6", default-features = false, features = ["default_fonts"] }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6", default-features = false, features = ["capture"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "gles"] }
 # 0.26.0 的 craft-libs ui-shell `before_ui(ctx, &impl raw_window_handle::HasWindowHandle)` 要求
 # `eframe::Frame: HasWindowHandle`。OHOS 下该参数实际不被使用（非 Windows 分支 `let _ = window`），
